@@ -123,6 +123,28 @@ def cmd_cost_log(args) -> int:
     return 0
 
 
+def _print_cost_table(summary) -> None:
+    rows = [
+        [model, str(values["calls"]), str(values["input_tokens"]),
+         str(values["output_tokens"]), f'${values["cost"]:.6f}']
+        for model, values in summary["by_model"].items()
+    ]
+    rows.append([
+        "total", str(summary["calls"]), str(summary["input_tokens"]),
+        str(summary["output_tokens"]), f'${summary["total_cost"]:.6f}',
+    ])
+    headers = ["model", "calls", "input", "output", "cost"]
+    widths = [max(len(header), *(len(row[index]) for row in rows))
+              for index, header in enumerate(headers)]
+    print(headers[0].ljust(widths[0]) + "  "
+          + "  ".join(header.rjust(widths[index])
+                       for index, header in enumerate(headers[1:], start=1)))
+    for row in rows:
+        print(row[0].ljust(widths[0]) + "  "
+              + "  ".join(value.rjust(widths[index])
+                            for index, value in enumerate(row[1:], start=1)))
+
+
 def cmd_cost_summary(args) -> int:
     if args.top is not None and args.top < 1:
         return _error("--top must be a positive integer")
@@ -131,7 +153,10 @@ def cmd_cost_summary(args) -> int:
     records = store_mod.load_all(_store_path(args))
     summary = cost_mod.summarise(
         records, days=args.days, model=args.model, session=args.session, top=args.top)
-    _print_json(summary)
+    if args.format == "table":
+        _print_cost_table(summary)
+    else:
+        _print_json(summary)
     if args.budget is None:
         return 0
 
@@ -346,6 +371,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Show only the N most expensive models, sorted highest first.")
     p.add_argument("--budget", type=float, metavar="USD",
                    help="Warn and exit with status 1 if filtered spend exceeds this amount.")
+    p.add_argument("--format", choices=("json", "table"), default="json",
+                   help="Output JSON (default) or a human-readable table.")
     p.set_defaults(func=cmd_cost_summary)
 
     # prompts

@@ -146,6 +146,37 @@ def test_cli_cost_summary_filters(tmp_path):
     assert _json(r.stdout)["calls"] == 1
 
 
+def test_cli_cost_summary_table_and_filters(tmp_path):
+    for model, session, input_tokens, output_tokens, price in (
+        ("small", "work", "1000", "200", "1"),
+        ("large", "work", "5000", "700", "2"),
+        ("ignored", "other", "9000", "900", "3"),
+    ):
+        result = _run(
+            tmp_path, "cost", "log", "--model", model, "--session", session,
+            "--input-tokens", input_tokens, "--output-tokens", output_tokens,
+            "--price-in", price, "--price-out", price,
+        )
+        assert result.returncode == 0, result.stderr
+
+    result = _run(tmp_path, "cost", "summary", "--session", "work",
+                  "--format", "table")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert result.stdout.splitlines() == [
+        "model  calls  input  output       cost",
+        "small      1   1000     200  $0.001200",
+        "large      1   5000     700  $0.011400",
+        "total      2   6000     900  $0.012600",
+    ]
+
+
+def test_cli_cost_summary_rejects_unknown_format(tmp_path):
+    result = _run(tmp_path, "cost", "summary", "--format", "csv")
+    assert result.returncode == 2
+    assert "invalid choice" in result.stderr
+
+
 def test_cli_cost_summary_top(tmp_path):
     _run(tmp_path, "cost", "log", "--model", "cheap",
          "--input-tokens", "1000000", "--output-tokens", "0",
